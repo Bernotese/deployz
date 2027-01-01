@@ -148,6 +148,7 @@ def main():
                            help="Ohne Angabe: erst staging prüfen, dann production")
     commands.add_parser("password", help="Dashboard-Passwort setzen")
     git = commands.add_parser("forgejo", help="Mitgelieferten Git-Server einrichten oder aktualisieren")
+    git.add_argument("--backup", action="store_true", help="Sofort ein Backup anlegen")
     git.add_argument("--restore", metavar="ARCHIV", help="Stand aus einem Backup zurückholen")
     repo = commands.add_parser("repo", help="App-Repo in Forgejo anlegen oder von GitLab dorthin umziehen")
     repo.add_argument("app", nargs="?")
@@ -164,6 +165,9 @@ def main():
             uvicorn.run(create_app(service), host=args.host, port=args.port)
         elif args.command == "setup":
             setup(service, args)
+        elif args.command == "forgejo" and args.backup:
+            print(f"Backup angelegt: _forgejo/{service.backup_forgejo()} (auf der VM im Backup-Ordner, "
+                  "Standard: /var/backups/deployz)")
         elif args.command == "forgejo" and args.restore:
             kept = service.restore_forgejo(args.restore)
             print(f"Wiederhergestellt aus {args.restore}." + (f" Vorheriger Stand: {kept}" if kept else ""))

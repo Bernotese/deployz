@@ -82,3 +82,25 @@ def test_daily_backup_runs_once_a_day_and_keeps_five(service):
     service.db.set_setting("daily:_forgejo", None)
     service.daily_forgejo_backup()
     assert service.db.one("SELECT action FROM event ORDER BY id DESC")["action"] == "backup_failed"
+
+
+def test_old_backups_move_and_nothing_is_lost(service, tmp_path, monkeypatch):
+    service.backup_dir = tmp_path / "vm"
+    old = service.data_dir / "backups"
+    for name in ("_forgejo/1.tar.gz", "demo/prod/2026/web0.tar.gz"):
+        (old / name).parent.mkdir(parents=True, exist_ok=True)
+        (old / name).write_text(name)
+    with monkeypatch.context() as patch:
+        patch.setattr("shutil.copy2", lambda *_: (_ for _ in ()).throw(OSError("disk full")))
+        with pytest.raises(OSError):
+            service.move_old_backups()
+    assert (old / "_forgejo/1.tar.gz").exists()
+    service.move_old_backups()
+    service.move_old_backups()
+    assert not old.exists()
+    for name in ("_forgejo/1.tar.gz", "demo/prod/2026/web0.tar.gz"):
+        assert (service.backup_dir / name).read_text() == name
+    service.backup_dir = old  # without a separate folder nothing may be touched
+    old.mkdir()
+    service.move_old_backups()
+    assert old.exists()

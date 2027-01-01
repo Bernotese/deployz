@@ -3,6 +3,7 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 export DEPLOYZ_GIT_PROJECT=dz-accept-git   # never the real project: cleanup deletes the volume
+export DEPLOYZ_BACKUP_DIR=$(mktemp -d)   # never the real backups
 export DEPLOYZ_PORT=18000 DEPLOYZ_HTTP_PORT=18080 DEPLOYZ_HTTPS_PORT=18443
 dc() { docker compose -p dz-accept -f compose.yaml -f tests/acceptance.override.yaml ${EXTRA:-} "$@"; }
 api() { curl -sS --noproxy '*' -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' "$@"; }
@@ -20,6 +21,7 @@ cleanup() {
       [ "$code" != 409 ] && break; sleep 2
     done
   fi
+  dc exec -T core sh -c 'rm -rf /backups/*' >/dev/null 2>&1 || true   # owned by root
   dc down --volumes >/dev/null 2>&1 || true
   docker compose -p $DEPLOYZ_GIT_PROJECT down >/dev/null 2>&1 || true
   docker volume rm ${DEPLOYZ_GIT_PROJECT}_forgejo >/dev/null 2>&1 || true

@@ -202,11 +202,11 @@ class Deployer:
         return row
 
     def backup_now(self, app: str, env: str) -> str:
-        root = self.data_dir / "backups" / app / env
+        root = self.backup_dir / app / env
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%f")
         if not self.docker.backup(app, env, root / stamp):
             return ""
-        for old in sorted(root.iterdir())[:-KEEP_BACKUPS]:
+        for old in sorted(p for p in root.iterdir() if p.is_dir())[:-KEEP_BACKUPS]:
             for file in old.iterdir():
                 file.unlink()
             old.rmdir()

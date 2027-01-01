@@ -39,7 +39,10 @@ git._run("push", "--quiet", "http://git.apps.test/apps/demo.git", "main", "v1.0.
 PY
 expect "app registered" "$(api -o /dev/null -w '%{http_code}' $BASE/apps -d '{"name":"demo","repo_url":"http://git.apps.test/apps/demo.git"}')" 201
 J=$(release v1.0.0 job_id); expect "release from Forgejo on DEV" "$(wait_job $J)" succeeded
-dc exec -T core python -c "from deployz.cli import _service; print(_service().backup_forgejo())" >/dev/null
+expect "backup by command" "$(dc exec -T core deployz forgejo --backup | grep -c '^Backup angelegt')" 1
+expect "backup folder closed to other users" "$(stat -c %a "$DEPLOYZ_BACKUP_DIR")" 700
+# as written by 0.9.0 and older; must move to the folder on the next start
+dc exec -T core sh -c 'mkdir -p /var/lib/deployz/backups/_forgejo && echo old > /var/lib/deployz/backups/_forgejo/20200101T000000Z.tar.gz'
 expect "keeps running after the backup" "$(docker inspect -f '{{.State.Status}}' deployz-forgejo)" running
 # Recreate core and Traefik: the Git network and the test agent's internal route must work again afterwards.
 dc down >/dev/null 2>&1; expect "Forgejo keeps running without deployz" "$(docker inspect -f '{{.State.Status}}' deployz-forgejo)" running
@@ -49,9 +52,10 @@ import urllib.request as u
 print(u.build_opener(u.ProxyHandler({})).open(u.Request('http://deployz-traefik:8081/', headers={'Host': 'demo-dev.internal'}), timeout=5).status)" 2>/dev/null || true; }
 for _ in $(seq 50); do [ "$(inner)" = 200 ] && break; sleep 2; done
 expect "internal route after recreation" "$(inner)" 200
+expect "old backup moved to the folder" "$(docker run --rm -v "$DEPLOYZ_BACKUP_DIR:/b:ro" alpine:3.21 cat /b/_forgejo/20200101T000000Z.tar.gz)" old
 # Total loss: container and volume gone, back from the archive.
 docker rm -f deployz-forgejo >/dev/null; docker volume rm dz-accept-git_forgejo >/dev/null
-ARCHIVE=$(dc exec -T core sh -c 'ls /var/lib/deployz/backups/_forgejo | grep tar.gz | tail -1')
+ARCHIVE=$(dc exec -T core sh -c 'ls /backups/_forgejo | grep tar.gz | tail -1')
 expect "restore" "$(dc exec -T core deployz forgejo --restore "$ARCHIVE" | grep -c '^Wiederhergestellt')" 1
 for _ in $(seq 40); do [ "$(dc exec -T core python -c "
 from deployz.cli import _service

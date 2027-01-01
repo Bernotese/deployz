@@ -89,7 +89,13 @@ def create_app(service: Service, worker: bool = True) -> FastAPI:
                 service.db.event("deployz", "status_failed", None, str(error)[:300])
 
     def back_up_forgejo():  # own loop: a large archive must not hold up monitoring
-        while not stop.wait(300):
+        while True:
+            try:
+                service.move_old_backups()
+            except OSError as error:  # e.g. disk full: nothing is lost, next attempt in the next round
+                service.db.event("deployz", "backup_failed", None, f"Umzug alter Backups: {error}"[:300])
+            if stop.wait(300):
+                return
             service.daily_forgejo_backup()
 
     def send():

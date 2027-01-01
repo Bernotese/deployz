@@ -57,6 +57,9 @@ class Service(Deployer, Tester, Findings, Watcher, Notifications, StatusApi, Pip
         data_dir.mkdir(parents=True, exist_ok=True)
         os.chmod(data_dir, 0o700)
         self.data_dir = data_dir
+        self.backup_dir = Path(os.getenv("DEPLOYZ_BACKUPS") or data_dir / "backups")
+        self.backup_dir.mkdir(parents=True, exist_ok=True)
+        os.chmod(self.backup_dir, 0o700)
         self.db = DB(data_dir / "deployz.db")
         self.traefik = Traefik(traefik_dir or data_dir / "traefik")
         self.switch_delay = switch_delay

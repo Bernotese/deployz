@@ -45,7 +45,7 @@ add the bot and send `/start`), search for chats, store the chat ID, send a test
 - Compose files of the apps themselves (only a `Dockerfile` plus `deployz.yaml`)
 - Screenshots in test reports
 - Stored, deterministic regression tests (the agent checks fixed defects again)
-- Backups outside the VM (archives are in `/var/lib/deployz/backups`)
+- Copying backups off the VM (archives are in `/var/backups/deployz`)
 - WebSockets in the agent test unless a real certificate is active
 
 ## Development

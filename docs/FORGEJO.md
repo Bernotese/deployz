@@ -25,14 +25,18 @@ Choose a different host name with `DEPLOYZ_GIT_HOST` **before** setting it up.
 
 ### Backup
 
-A daily archive is stored in `/var/lib/deployz/backups/_forgejo/` in the `data` volume, the last five are kept.
-Forgejo is paused briefly. The archive contains credentials.
-**It is on the same VM:** copy it elsewhere regularly to survive the loss of the VM.
+A daily archive is stored on the VM in `/var/backups/deployz/_forgejo/`, the last five are kept. Forgejo is paused
+briefly. The archive contains credentials, so the folder is only readable by root. The apps' backups are next to it
+(`<app>/<env>/`). Change the folder with `DEPLOYZ_BACKUP_DIR` in `.env`; move existing files there yourself.
+
+**The folder is on the same VM:** include the VM in your hypervisor's backups or copy the folder elsewhere.
+
+Create one right now: `sudo docker compose exec core deployz forgejo --backup`
 
 Restore; the current state is saved next to it as `vorher-….tgz` first, if it still exists:
 
 ```sh
-sudo docker compose exec core ls /var/lib/deployz/backups/_forgejo
+sudo ls /var/backups/deployz/_forgejo
 sudo docker compose exec core deployz forgejo --restore <ARCHIVE>
 ```
 

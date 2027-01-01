@@ -28,7 +28,7 @@ expect "v3 on DEV" "$(wait_job $J)" succeeded
 expect "v3 to PROD" "$(wait_job $(api -X POST $BASE/releases/$R3/promote?force=true | jq_ '["job_id"]'))" succeeded
 expect "PROD is v3" "$(web demo.apps.test /health)" "v3.0.0"
 expect "data survives the update" "$(web demo.apps.test / | grep -c keep-me)" 1
-expect "backup before every update attempt" "$(dc exec -T core sh -c 'ls /var/lib/deployz/backups/demo/prod/*/web0.tar.gz | wc -l' | tr -d ' ')" 2
+expect "backup before every update attempt" "$(dc exec -T core sh -c 'ls /backups/demo/prod/*/web0.tar.gz | wc -l' | tr -d ' ')" 2
 expect "Rollback" "$(wait_job $(api -X POST $BASE/apps/demo/prod/rollback | jq_ '["job_id"]'))" succeeded
 expect "PROD is v1 again" "$(web demo.apps.test /health)" "v1.0.0"
 kill $LOAD; LOAD=

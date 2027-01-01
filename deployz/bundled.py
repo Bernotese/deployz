@@ -1,6 +1,7 @@
 """Forgejo as a container next to deployz: set up, publish under the git host name, back up."""
 import re
 import secrets
+import shutil
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -111,7 +112,7 @@ class BundledForgejo:
 
     def restore_forgejo(self, archive: str) -> str | None:
         """Restore an archive. The current state is backed up first if it still exists."""
-        root = self.data_dir / "backups" / "_forgejo"
+        root = self.backup_dir / "_forgejo"
         source = root / Path(archive).name
         if not source.is_file():
             raise DeployzError(f"Archiv '{archive}' gibt es nicht.",
@@ -126,13 +127,30 @@ class BundledForgejo:
 
     def backup_forgejo(self) -> str:
         """All repositories plus the database in one archive; it contains credentials too."""
-        root = self.data_dir / "backups" / "_forgejo"  # not a valid app name
+        root = self.backup_dir / "_forgejo"  # not a valid app name
         root.mkdir(parents=True, exist_ok=True, mode=0o700)
         name = f"{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}.tar.gz"
         self.docker.backup_forgejo(root / name)
         for old in sorted(root.glob("*.tar.gz"))[:-KEEP_BACKUPS]:
             old.unlink()
         return name
+
+    def move_old_backups(self):
+        """Until 0.9.0 backups were inside the data volume. Each file is complete at the new place before it goes."""
+        old = self.data_dir / "backups"
+        if old == self.backup_dir or not old.is_dir():
+            return
+        for source in sorted(p for p in old.rglob("*") if p.is_file()):
+            target = self.backup_dir / source.relative_to(old)
+            target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            part = target.with_name(f"{target.name}.part")
+            try:
+                shutil.copy2(source, part)
+                part.replace(target)
+            finally:
+                part.unlink(missing_ok=True)
+            source.unlink()
+        shutil.rmtree(old)
 
     def daily_forgejo_backup(self):
         if not self.db.setting("forgejo_internal"):

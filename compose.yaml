@@ -8,6 +8,7 @@ services:
     ports: ["${DEPLOYZ_BIND:-127.0.0.1}:${DEPLOYZ_PORT:-8080}:8080"]
     environment:
       DEPLOYZ_TRAEFIK_DIR: /traefik
+      DEPLOYZ_BACKUPS: /backups
       DEPLOYZ_BIND: ${DEPLOYZ_BIND:-127.0.0.1}   # also for the fixed app ports without a domain
       DEPLOYZ_RUNNER_URL: http://runner:8090
       # core starts Forgejo itself as a separate project (deployz-git), see docs/FORGEJO.md.
@@ -22,6 +23,7 @@ services:
     volumes:
       - data:/var/lib/deployz
       - traefik:/traefik
+      - ${DEPLOYZ_BACKUP_DIR:-/var/backups/deployz}:/backups   # plain folder on the VM
       - /var/run/docker.sock:/var/run/docker.sock   # effectively root on the VM, see docs/ARCHITECTURE.md
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8080/health')"]
