@@ -1,0 +1,29 @@
+{% extends "base.html" %}{% from "macros.html" import button, hidden, icon, when %}{% set nav = 'system' %}
+{% block title %}System · deployz{% endblock %}
+{% block body %}
+<div class="head"><div><h1>System</h1></div></div>
+{% if new_token %}<div class="note" role="status">{{ icon('done') }}<div>Neues Token. Jetzt kopieren, es wird nur dieses eine Mal angezeigt:<br><code>{{ new_token }}</code></div></div>{% endif %}
+<div class="stack">
+<section class="card"><h2>Zustand</h2><dl class="facts">
+<dt>Test-Runner</dt><dd>{% if not system.runner.configured %}<span class="chip state">nicht eingerichtet</span>{% elif system.runner.logged_in %}<span class="chip state ok">angemeldet</span> <span class="dim">{{ system.runner.method }}</span>{% else %}<span class="chip state fail">nicht angemeldet</span> {{ system.runner.error or '' }}<br><span class="small dim">Auf dem Server: <code>docker compose exec -it runner claude auth login</code></span>{% endif %}</dd>
+<dt>Speicher</dt><dd>{{ system.disk_free_gb }} GB frei, {{ system.disk_used_percent }} % belegt{% if system.disk_used_percent > 90 %} <span class="chip state warned">knapp</span>{% endif %}</dd>
+<dt>Domain</dt><dd>{{ system.base_domain or 'keine, Apps laufen auf festen Ports' }}</dd>
+<dt>Zertifikat</dt><dd>{{ {'off': 'aus, nur HTTP', 'staging': 'Testzertifikate (staging)', 'production': "Let's Encrypt"}.get(system.certificate.tls, system.certificate.tls) }}{% if system.certificate.certificates %} · {{ system.certificate.certificates|join(', ') }}{% endif %}</dd>
+<dt>Git</dt><dd>{% for f in system.forges %}{{ f.name }}: {{ f.url }}{% if not loop.last %}<br>{% endif %}{% else %}nicht eingerichtet, Befunde erscheinen nur hier{% endfor %}</dd></dl></section>
+<section class="card"><h2>Telegram</h2><p class="hint">Meldet nur PROD: Deploys, Updates, Rollbacks und Fehler. Bot bei @BotFather anlegen, Token speichern, dem Bot schreiben, dann „Chats suchen“.</p>
+<p>{% if telegram.token and telegram.chat_id %}<span class="chip state ok">aktiv</span> Chat {{ telegram.chat_id }}{% else %}<span class="chip state">nicht eingerichtet</span>{% endif %}{% if telegram.pending %} <span class="small dim">{{ telegram.pending }} Meldung(en) warten</span>{% endif %}</p>
+{% if telegram.last_error %}<p class="small">Letzter Sendefehler: {{ telegram.last_error }}</p>{% endif %}
+<form class="form" method="post" action="/ui/action">{{ hidden(csrf, 'telegram') }}
+<label>Bot-Token<input type="password" name="bot_token" autocomplete="off" placeholder="{{ 'gespeichert, leer = unverändert' if telegram.token else '123456789:AA…' }}"></label>
+<label>Chat-ID<input name="chat_id" autocomplete="off" value="{{ telegram.chat_id or '' }}"></label><button class="primary">Speichern</button></form>
+{% if telegram.token %}<p>{{ button(csrf, 'telegram_chats', 'Chats suchen', {}) }} {% if telegram.chat_id %}{{ button(csrf, 'telegram_test', 'Testnachricht senden', {}) }} {% endif %}{{ button(csrf, 'telegram_off', 'Abschalten', {}, 'danger') }}</p>{% endif %}</section>
+<h2>API-Tokens</h2>
+{% if tokens %}<ul class="list tokens">{% for t in tokens %}<li class="item"><strong class="wrap">{{ t.name }}</strong><span class="mono">{{ t.role }}</span><span class="wrap">{{ t.app or 'alle Apps' }}</span><span class="small dim">{{ when(t.created) }}</span>
+<details><summary class="more">Löschen</summary>{{ button(csrf, 'delete_token', 'Endgültig löschen', {'name': t.name}, 'danger') }}</details></li>{% endfor %}</ul>
+{% else %}<div class="empty"><strong>Keine Tokens</strong>Agenten und Skripte brauchen eins für REST und MCP.</div>{% endif %}
+<section class="card"><h2>Token anlegen</h2><p class="hint">Für einen Coding-Agenten reicht meist deploy-dev.</p>
+<form class="form" method="post" action="/ui/action">{{ hidden(csrf, 'token') }}
+<label>Name<input name="name" required autocomplete="off"></label>
+<label>Rolle<select name="role"><option value="deploy-dev">deploy-dev: DEV ausrollen</option><option value="status">status: nur Status-API (externe Dashboards)</option><option value="read">read: nur lesen</option><option value="promote">promote: auch PROD</option><option value="admin">admin: alles</option></select></label>
+<label>Gilt für<select name="app"><option value="">alle Apps</option>{% for a in nav_apps %}<option>{{ a.name }}</option>{% endfor %}</select></label><button class="primary">Token anlegen</button></form></section></div>
+{% endblock %}

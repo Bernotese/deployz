@@ -1,0 +1,6 @@
+{% extends "base.html" %}{% block title %}Anmelden · deployz{% endblock %}{% block body %}
+<div class="card"><h1 class="brand">deployz</h1>
+{% if configured %}<p class="dim">Mit dem Dashboard-Passwort anmelden.</p>
+<form class="form" method="post" action="/login"><label>Passwort<input type="password" name="password" autocomplete="current-password" autofocus required></label><button class="primary">Anmelden</button></form>
+{% else %}<p>Noch kein Passwort gesetzt. Auf dem Server ausführen:</p><p><code>docker compose exec core deployz password</code></p>{% endif %}</div>
+{% endblock %}

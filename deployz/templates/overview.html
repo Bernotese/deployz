@@ -1,0 +1,33 @@
+{% extends "base.html" %}{% from "macros.html" import icon, chip, pipe, address, hidden, job_name, severity_name, when %}{% set nav = 'overview' %}
+{% block title %}Übersicht · deployz{% endblock %}
+{% block body %}
+{% if system.runner.configured and not system.runner.logged_in %}<div class="note warned">{{ icon('warn') }}<div>Der Test-Runner ist nicht bei Claude angemeldet, Releases werden nicht getestet. Auf dem Server: <code>docker compose exec -it runner claude auth login</code></div></div>{% endif %}
+{% if system.disk_used_percent > 90 %}<div class="note warned">{{ icon('warn') }}<div>Speicherplatz knapp: {{ system.disk_used_percent }} % belegt, {{ system.disk_free_gb }} GB frei.</div></div>{% endif %}
+{% set live = apps|selectattr('env.prod')|list %}{% set down = live|rejectattr('env.prod.state', 'equalto', 'running')|list %}
+<div class="head"><div><h1>Übersicht</h1>
+{% if down %}<p class="bad">PROD läuft nicht normal: {{ down|map(attribute='name')|join(', ') }}</p>
+{% elif live %}<p class="dim">{{ 'PROD läuft.' if live|length == 1 else 'Alle ' ~ live|length ~ ' PROD-Instanzen laufen.' }}</p>
+{% elif apps %}<p class="dim">Noch nichts in PROD.</p>{% endif %}</div></div>
+<div class="stack">
+{% for app in apps %}<article class="app"><header><h2><a href="/ui/apps/{{ app.name }}">{{ app.name }}</a></h2>
+{% if app.job %}<a class="chip run" href="/ui/jobs/{{ app.job.id }}">{{ job_name(app.job.kind, app.job.env) }} {{ 'wartet' if app.job.status == 'queued' else 'läuft' }}</a>{% endif %}
+{% if app.open %}<a class="chip {{ 'fail' if app.worst in ('critical','high') else 'warned' }}" href="/ui/apps/{{ app.name }}?tab=findings">{{ app.open }} {{ 'Befund' if app.open == 1 else 'Befunde' }} offen, {{ app.worst_count }} {{ severity_name(app.worst) }}</a>{% endif %}
+{% if app.unconfirmed %}<a class="chip warned" href="/ui/apps/{{ app.name }}?tab=findings">{{ app.unconfirmed }} unbestätigt</a>{% endif %}
+{% if not app.open and not app.unconfirmed and app.latest %}<span class="small dim">keine offenen Befunde</span>{% endif %}</header>
+<div class="app-grid">
+{% for e in envs %}<div>{% set d = app.env.get(e) %}<div class="row"><span class="env">{{ e|upper }}</span>{% if d %}{{ chip('instance', d.state) }}{% endif %}</div>
+{% if d %}<span class="version">{{ d.ref[:12] if d.ref == d.sha else d.ref }}</span>{{ address(app.urls[e]) }}{% else %}<span class="dim">nicht deployt</span>{% endif %}</div>
+{% endfor %}
+<div class="latest">{% if app.latest %}{% set r = app.latest %}<div class="row"><span class="env">Letztes Release</span><span class="mono">{{ r.ref[:12] if r.ref == r.sha else r.ref }}</span>{{ chip('release', r.shown, r.status) }}<span class="small dim">{{ when(r.created) }}</span></div>
+{% if r.subject %}<p class="clamp small dim">{{ r.subject.splitlines()[0] }}</p>{% endif %}{{ pipe(r.steps) }}
+{% else %}<span class="env">Letztes Release</span><span class="dim">Noch keins. <a href="/ui/apps/{{ app.name }}?tab=releases">Release anlegen</a></span>{% endif %}</div>
+</div></article>
+{% else %}<div class="empty"><strong>Noch keine App</strong>Registriere ein Git-Repository mit einer deployz.yaml. Danach legst du das erste Release an.</div>
+{% endfor %}
+<details class="adder"{% if not apps or problem %} open{% endif %}><summary class="more">App registrieren</summary>
+<form class="form" method="post" action="/ui/action">{{ hidden(csrf, 'register') }}
+<label>Name<input name="name" required pattern="[a-z][a-z0-9\-]{0,30}" title="Kleinbuchstaben, Ziffern und Bindestrich" placeholder="todo" autocomplete="off" autocapitalize="none"></label>
+<label class="wide">Repo-URL<input name="repo_url" required placeholder="https://git…/gruppe/app.git" autocomplete="off"></label>
+<label class="narrow">Unterordner<input name="path" placeholder="."></label><button class="primary">Registrieren</button></form></details>
+</div>
+{% endblock %}

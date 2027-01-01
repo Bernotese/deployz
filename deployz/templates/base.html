@@ -1,0 +1,21 @@
+{% from "macros.html" import icon, instance_tag %}<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+{% if refresh %}<meta http-equiv="refresh" content="{{ refresh }}">{% endif %}
+<title>{% block title %}deployz{% endblock %}</title>
+<style>
+{% include "styles.html" %}
+</style></head>
+<body class="{{ 'shell' if csrf else 'bare' }}">
+{% if csrf %}<a class="jump"href="#inhalt">Zum Inhalt</a>
+<div class="side"><a class="brand" href="/">deployz</a>
+<nav aria-label="Hauptnavigation"><ul>
+{% for key, url, label in [('overview','/','Übersicht'),('activity','/ui/activity','Aktivität'),('system','/ui/system','System')] %}<li><a href="{{ url }}"{% if nav == key %} aria-current="page"{% endif %}>{{ icon(key) }}{{ label }}</a></li>
+{% endfor %}</ul></nav>
+{% if nav_apps %}<nav class="side-apps" aria-label="Apps"><h2>Apps</h2><ul>
+{% for a in nav_apps %}<li><a href="/ui/apps/{{ a.name }}"{% if nav == 'app:' ~ a.name %} aria-current="page"{% endif %}><span>{{ a.name }}</span>{% if a.state and a.state != 'running' %}{{ instance_tag(a.state) }}{% endif %}</a></li>
+{% endfor %}</ul></nav>{% endif %}</div>{% endif %}
+<main id="inhalt">
+{% if message %}<p class="note" role="status">{{ icon('done') }}<span>{{ message }}</span></p>{% endif %}
+{% if problem %}<p class="note fail" role="alert">{{ icon('fail') }}<span>{{ problem }}</span></p>{% endif %}
+{% block body %}{% endblock %}
+</main></body></html>

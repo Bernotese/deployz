@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% from "macros.html" import chip, job_name, when %}{% set nav = 'app:' ~ app_name %}
+{% block title %}{{ title }} · {{ app_name }} · deployz{% endblock %}
+{% block body %}
+<div class="head"><div><p class="small"><a href="{{ back }}">Zurück zu {{ app_name }}</a></p>
+{% if job %}<div class="row"><h1>{{ job_name(job.kind, job.env) }}</h1>{{ chip('job', job.status) }}</div>
+<p class="small dim">{{ title }}{% if ref %} · <span class="mono">{{ ref }}</span>{% endif %} · {{ when(job.created) }}{% if job.finished %} · Dauer {{ job|took }}{% endif %}{% if refresh %} · aktualisiert sich alle {{ refresh }} s{% endif %}</p></div>
+{% else %}<h1>{{ title }}</h1><p class="small dim">Letzte 300 Zeilen, neueste unten{{ '. Angehalten.' if paused else ', aktualisiert sich alle ' ~ refresh ~ ' s' }}</p></div>
+<div class="row">{% for e in envs if e != env %}<a class="btn" href="/ui/apps/{{ app_name }}/logs/{{ e }}">{{ e|upper }}-Logs</a>{% endfor %}<a class="btn" href="/ui/apps/{{ app_name }}/logs/{{ env }}{{ '' if paused else '?pause=1' }}">{{ 'Fortsetzen' if paused else 'Anhalten' }}</a></div>{% endif %}</div>
+<div class="stack">{% if job and job.error %}<p class="fault" tabindex="0" role="alert">{{ job.error }}</p>{% endif %}
+{% if text %}<div class="log" tabindex="0" role="region" aria-label="Protokoll"><pre>{{ text }}</pre></div>{% else %}<div class="empty"><strong>Noch keine Zeilen</strong>{{ 'Das Protokoll beginnt, sobald der Job läuft.' if job else 'Die Instanz hat noch nichts ausgegeben.' }}</div>{% endif %}</div>
+{% endblock %}

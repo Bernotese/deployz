@@ -1,0 +1,8 @@
+services:
+  core:
+    environment:
+      DEPLOYZ_ALLOW_LOCAL_REPOS: "1"
+      SSL_CERT_FILE: /host-ca.crt     # test machine behind a TLS proxy: its CA applies in the container too
+      HTTPS_PROXY: ${HTTPS_PROXY:-}   # if the test machine itself only gets out through a proxy
+    volumes:
+      - /etc/ssl/certs/ca-certificates.crt:/host-ca.crt:ro

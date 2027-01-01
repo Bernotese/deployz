@@ -1,0 +1,17 @@
+{% extends "base.html" %}{% set nav = 'activity' %}
+{% set names = {'login': 'Angemeldet', 'register_app': 'App registriert', 'update_app': 'Einstellungen geändert', 'remove_app': 'App gelöscht',
+  'set_secret': 'Secret gesetzt', 'create_release': 'Release angelegt', 'promote': 'Promotion ausgelöst', 'rollback': 'Rollback ausgelöst',
+  'auto_rollback': 'Automatisches Rollback', 'backup': 'Backup erstellt', 'start': 'Gestartet', 'stop': 'Gestoppt', 'restart': 'Neu gestartet',
+  'read_secrets': 'DEV-Secrets gelesen', 'configure_telegram': 'Telegram eingerichtet', 'disable_telegram': 'Telegram abgeschaltet', 'notify_failed': 'Meldung fehlgeschlagen', 'triage_finding': 'Befund bewertet', 'prod_finding': 'Neuer Befund in PROD', 'create_token': 'Token angelegt', 'delete_token': 'Token gelöscht',
+  'release_succeeded': 'Auf DEV ausgerollt', 'release_failed': 'Release fehlgeschlagen', 'test_succeeded': 'Test abgeschlossen', 'test_failed': 'Test abgebrochen',
+  'promote_succeeded': 'In PROD ausgerollt', 'promote_failed': 'Promotion fehlgeschlagen', 'rollback_succeeded': 'Rollback abgeschlossen', 'rollback_failed': 'Rollback fehlgeschlagen',
+  'walk_succeeded': 'Rundgang abgeschlossen', 'walk_failed': 'Rundgang abgebrochen', 'poll_failed': 'Repository nicht erreichbar', 'watch_failed': 'Überwachung gestört',
+  'backup_failed': 'Backup fehlgeschlagen', 'setup_repo': 'Repo eingerichtet', 'create_pull': 'Pull Request geöffnet', 'merge_pull': 'Pull Request gemergt', 'git_push': 'Code gepusht', 'forgejo_ready': 'Forgejo eingerichtet', 'status_failed': 'Commit-Status nicht gemeldet', 'issue_failed': 'Issue fehlgeschlagen', 'reconcile_failed': 'Proxy-Abgleich fehlgeschlagen'} %}
+{% block title %}Aktivität · deployz{% endblock %}
+{% block body %}
+<div class="head"><div><h1>Aktivität</h1><p class="dim">Die letzten 200 Ereignisse, Zeiten in UTC</p></div></div>
+<div class="stack">
+{% for e in events %}{% set day = e.at[:10] %}{% if loop.changed(day) %}{% if not loop.first %}</ul>{% endif %}<h2 class="day">{{ day[8:] }}.{{ day[5:7] }}.{{ day[:4] }}</h2><ul class="list events">{% endif %}
+<li class="item"><time class="mono small dim" datetime="{{ e.at }}">{{ e.at[11:16] }}</time><span class="wrap">{% if e.app %}<a href="/ui/apps/{{ e.app }}">{{ e.app }}</a>{% else %}<span class="dim">System</span>{% endif %}</span><span class="wrap{{ ' bad' if e.action.endswith('_failed') or e.action == 'prod_finding' }}" title="{{ e.action }}">{{ names.get(e.action, e.action) }}</span><span class="small dim wrap">{{ e.actor }}</span><span class="small dim wrap">{{ e.detail }}</span></li>
+{% if loop.last %}</ul>{% endif %}{% else %}<div class="empty"><strong>Noch keine Ereignisse</strong>Wer was wann ausgelöst hat, steht hier.</div>{% endfor %}</div>
+{% endblock %}

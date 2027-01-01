@@ -1,0 +1,6 @@
+.git
+.venv
+spikes
+examples
+tests
+**/__pycache__

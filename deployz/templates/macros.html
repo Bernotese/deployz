@@ -1,0 +1,91 @@
+{% set LABELS = {
+  'instance': {'running': ('läuft','ok'), 'unhealthy': ('gestört','fail'), 'failed': ('ausgefallen','fail'), 'stopped': ('gestoppt','warned')},
+  'release': {'queued': ('wartet','run'), 'building': ('Build läuft','run'), 'dev_deploy': ('geht auf DEV','run'),
+    'testing': ('im Test','run'), 'untested': ('ungetestet','warned'), 'test_failed': ('Test abgebrochen','fail'),
+    'blocked': ('blockiert','fail'), 'ready': ('bereit für PROD','ok'), 'dev_ready': ('auf DEV getestet','ok'), 'promoting': ('geht nach PROD','run'),
+    'live': ('Live','ok'), 'superseded': ('abgelöst','idle'), 'rolled_back': ('zurückgerollt','warned'), 'failed': ('fehlgeschlagen','fail')},
+  'job': {'queued': ('wartet','run'), 'running': ('läuft','run'), 'succeeded': ('erledigt','ok'), 'failed': ('fehlgeschlagen','fail')},
+  'finding': {'open': ('offen','fail'), 'unconfirmed': ('unbestätigt','warned'), 'fixed': ('behoben','ok'), 'ignored': ('ignoriert','idle')},
+  'severity': {'critical': ('Kritisch','solid'), 'high': ('Hoch','fail'), 'medium': ('Mittel','warned'), 'low': ('Niedrig','idle')}
+} %}
+{% set JOBS = {'release': 'Release', 'test': 'Test', 'promote': 'Promotion', 'rollback': 'Rollback', 'walk': 'Rundgang'} %}
+
+{% macro icon(name) -%}
+<svg viewBox="0 0 16 16" aria-hidden="true">
+{%- if name == 'done' %}<path d="m3.5 8.5 3 3 6-7"/>
+{%- elif name == 'fail' %}<path d="m4.5 4.5 7 7m0-7-7 7"/>
+{%- elif name == 'run' %}<path d="M8 2.5A5.5 5.5 0 1 1 2.5 8"/>
+{%- elif name == 'skip' %}<path d="M4.5 8h7"/>
+{%- elif name == 'wait' %}<circle cx="8" cy="8" r="1.25"/>
+{%- elif name == 'overview' %}<path d="M2.5 3h11v4h-11zM2.5 9.5h11v3.5h-11z"/>
+{%- elif name == 'activity' %}<circle cx="8" cy="8" r="5.5"/><path d="M8 5v3l2 1.5"/>
+{%- elif name == 'system' %}<path d="M2 5h6m4 0h2M2 11h2m4 0h6"/><circle cx="10" cy="5" r="1.75"/><circle cx="6" cy="11" r="1.75"/>
+{%- elif name == 'warn' %}<path d="M8 2.5 14 13H2zM8 6.5v3m0 1.75v.01"/>
+{%- endif %}</svg>
+{%- endmacro %}
+
+{% macro chip(kind, value, raw=none) -%}
+{% set pair = LABELS[kind].get(value, (value, 'idle')) %}<span class="chip {{ 'sev' if kind == 'severity' else 'state' }} {{ pair[1] }}" title="{{ raw or value }}">{{ pair[0] }}</span>
+{%- endmacro %}
+
+{% macro instance_tag(value) -%}{{ chip('instance', value) }}{%- endmacro %}
+
+{% macro severity_name(value) -%}{{ LABELS['severity'].get(value, (value, ''))[0]|lower }}{%- endmacro %}
+
+{% macro job_name(kind, env) -%}{{ JOBS.get(kind, kind) }} {{ (env or '')|upper }}{%- endmacro %}
+
+{% macro when(stamp) -%}<time datetime="{{ stamp }}" title="{{ stamp[:19]|replace('T', ' ') }} UTC">{{ stamp|ago }}</time>{%- endmacro %}
+
+{% macro address(url) -%}
+{% if '<' in url %}<span class="url" title="{{ url }}">Port {{ url.split(':')[-1] }} auf dem Server</span>{% else %}<a class="url" href="{{ url }}" title="{{ url }}">{{ url.split('://')[-1] }}</a>{% endif %}
+{%- endmacro %}
+
+{% macro hidden(csrf, action, fields={}) -%}
+<input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="{{ action }}">
+{%- for key, value in fields.items() %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+{%- endmacro %}
+
+{% macro button(csrf, action, label, fields, style='') -%}
+<form class="inline" method="post" action="/ui/action">{{ hidden(csrf, action, fields) }}<button{% if style %} class="{{ style }}"{% endif %}>{{ label }}</button></form>
+{%- endmacro %}
+
+{% macro pipe(steps) -%}
+<ol class="pipe" aria-label="Pipeline">{% for s in steps %}<li class="{{ s.state }}"><span class="node">{{ icon(s.state) }}</span><b>{{ s.name }}</b><small>{{ s.label }}</small></li>{% endfor %}</ol>
+{%- endmacro %}
+
+{% macro release_form(csrf, app, tab) -%}
+<form class="form" method="post" action="/ui/action">{{ hidden(csrf, 'release', {'app': app, 'tab': tab}) }}
+<label>Tag, Branch oder Commit<input class="mono" name="ref" required placeholder="v1.2.0" autocomplete="off" autocapitalize="none" spellcheck="false"></label><button class="primary">Release anlegen</button></form>
+{%- endmacro %}
+
+{% macro release_card(r, csrf, app, tab, prod_busy) -%}
+{% set lines = (r.subject or '').splitlines() %}{% set ids = {'app': app, 'release': r.id, 'tab': tab} %}
+<article class="card release">
+<div class="what"><div class="row"><span class="version">{{ r.ref[:12] if r.ref == r.sha else r.ref }}</span>{{ chip('release', r.shown, r.status) }}{% for e in r.on %}<span class="chip">auf {{ e|upper }}</span>{% endfor %}</div>
+{% if lines %}<p class="clamp" title="{{ lines[0] }}">{{ lines[0] }}</p>{% endif %}
+<p class="small dim">Release {{ r.id }} · <span class="mono" title="{{ r.sha }}">{{ r.sha[:8] }}</span> · {{ when(r.created) }}{% if r.diff %} · <a href="{{ r.diff }}">Diff ansehen</a>{% endif %}</p>
+{% if lines|length > 1 %}<details><summary class="more">{{ lines|length - 1 }} weitere {{ 'Änderung' if lines|length == 2 else 'Änderungen' }}</summary><ul class="changes">{% for line in lines[1:] %}<li>{{ line }}</li>{% endfor %}</ul></details>{% endif %}</div>
+{{ pipe(r.steps) }}
+{% if r.error %}<p class="fault full" tabindex="0">{{ r.error[:1500] }}</p>{% endif %}
+{% set testable = r.status in ('testing','blocked','ready') and not r.test_active %}
+{% set promotable = r.status in ('ready','superseded','rolled_back') and not prod_busy and not r.dev_only %}
+{% set forceable = r.status in ('testing','blocked') and not prod_busy and not r.dev_only %}
+{% if r.dev_only and r.status not in ('queued','building','dev_deploy') %}<p class="small dim full">Nur DEV: {{ r.dev_only }}</p>{% endif %}
+{% if testable or promotable or forceable %}<div class="full">
+{% if testable or promotable %}<div class="row">{% if promotable %}{{ button(csrf, 'promote', 'Nach PROD', ids, 'primary' if r.status == 'ready' else '') }}{% endif %}{% if testable %}{{ button(csrf, 'test', 'Testen', ids) }}{% endif %}</div>{% endif %}
+{% if forceable %}<details><summary class="more">Test übergehen</summary><div class="care"><div><p>Bringt {{ r.ref }} nach PROD, obwohl der Test nicht bestanden ist.</p>{{ button(csrf, 'promote', 'Ohne bestandenen Test nach PROD', dict(ids, force=1), 'danger') }}</div></div></details>{% endif %}
+</div>{% endif %}
+</article>
+{%- endmacro %}
+
+{% macro finding(f, csrf, app, tab) -%}
+<details class="finding"><summary>{{ chip('severity', f.severity) }}<span class="title">{{ f.title }}</span>
+{% if f.count > 1 %}<span class="small dim" title="{{ f.count }}-mal beobachtet">×{{ f.count }}</span>{% endif %}{% if f.issue_iid %}<span class="small dim">#{{ f.issue_iid }}</span>{% endif %}{% if f.status != 'open' %}{{ chip('finding', f.status) }}{% endif %}</summary>
+<div class="body"><p class="small dim wrap">{{ 'Überwachung' if f.source == 'watch' else 'Test' }} auf {{ f.env|upper }} · Stelle <code>{{ f.location }}</code> · zuletzt {{ when(f.updated) }}{% if f.issue_url and f.issue_url.startswith('http') %} · <a href="{{ f.issue_url }}">GitLab-Issue #{{ f.issue_iid }}</a>{% endif %}</p>
+{% if f.steps %}<div><h3>Schritte</h3><pre tabindex="0">{{ f.steps }}</pre></div>{% endif %}
+{% if f.evidence %}<div><h3>Beleg</h3><pre tabindex="0">{{ f.evidence }}</pre></div>{% endif %}
+<form class="row" method="post" action="/ui/action">{{ hidden(csrf, 'triage', {'app': app, 'finding': f.id, 'tab': tab}) }}
+{% if f.status != 'open' %}<button name="status" value="open">{{ 'Bestätigen' if f.status == 'unconfirmed' else 'Wieder öffnen' }}</button>{% endif %}
+{% if f.status != 'fixed' %}<button name="status" value="fixed">Als behoben markieren</button>{% endif %}
+{% if f.status != 'ignored' %}<button name="status" value="ignored">Ignorieren</button>{% endif %}</form></div></details>
+{%- endmacro %}

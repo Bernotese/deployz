@@ -1,0 +1,1 @@
+{"mcpServers":{"browser":{"command":"docker","args":["run","-i","--rm","--init","--network","spike-edge","mcr.microsoft.com/playwright/mcp"]}}}

@@ -1,0 +1,15 @@
+name: demo
+web:
+  build: .
+  port: 8000
+  health: /health
+volumes: [/data]
+strategy: recreate        # SQLite: single writer
+seed: "python seed.py"
+env: [DEMO_BUGS]          # optional, see README
+test:
+  goals:
+    - "Create a todo and delete it again"
+    - "Click every link and check the counter"
+  block_on: medium
+resources: {memory: 128m, cpus: 0.5}

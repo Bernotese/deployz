@@ -1,0 +1,6 @@
+# The runner runs on the test machine (with its Claude login) instead of in the container.
+services:
+  core:
+    environment:
+      DEPLOYZ_RUNNER_URL: http://host.docker.internal:8090
+    extra_hosts: ["host.docker.internal:host-gateway"]

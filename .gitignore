@@ -1,0 +1,9 @@
+spikes/routes/
+spikes/codes.txt
+spikes/result.json
+.venv/
+__pycache__/
+.pytest_cache/
+runner.env
+.env
+*.bundle

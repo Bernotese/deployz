@@ -1,0 +1,60 @@
+{% extends "base.html" %}{% from "macros.html" import icon, chip, button, hidden, address, when, job_name, severity_name, release_form, release_card, finding %}{% set nav = 'app:' ~ app.name %}
+{% block title %}{{ app.name }} · deployz{% endblock %}
+{% block body %}
+{% set base = '/ui/apps/' ~ app.name %}
+<div class="head"><div><h1>{{ app.name }}</h1><p class="small dim wrap">{{ app.repo_url }}{% if app.path != '.' %} · Ordner {{ app.path }}{% endif %}</p></div>
+{% if tab != 'releases' and releases %}<a class="btn" href="{{ base }}?tab=releases">Neues Release</a>{% endif %}</div>
+<nav class="tabs" aria-label="Bereiche der App">
+{% for key, label in [('overview','Übersicht'),('releases','Releases'),('findings','Befunde'),('jobs','Jobs'),('secrets','Secrets'),('settings','Einstellungen')] %}<a href="{{ base }}?tab={{ key }}"{% if key == tab %} aria-current="page"{% endif %}>{{ label }}{% if key == 'findings' and todo %}<span class="chip {{ 'fail' if todo[0].severity in ('critical','high') else 'warned' }}">{{ todo|length }}</span>{% endif %}</a>
+{% endfor %}</nav>
+{% if tab != 'jobs' %}{% for j in active %}<div class="note run">{{ icon('run') }}<div class="row"><span>{{ job_name(j.kind, j.env) }}{% if j.ref %} von {{ j.ref }}{% endif %} {{ 'wartet' if j.status == 'queued' else 'läuft' }}</span><a href="/ui/jobs/{{ j.id }}">Protokoll</a><a href="{{ base }}?tab={{ tab }}">Aktualisieren</a></div></div>{% endfor %}{% endif %}
+
+{% if tab == 'overview' %}<div class="stack">
+{% if not releases %}<section class="card"><h2>Erstes Release anlegen</h2><p class="hint">deployz baut die Version, startet sie auf DEV und lässt sie dort testen.</p>{{ release_form(csrf, app.name, tab) }}</section>{% endif %}
+<div class="two">{% for e in envs %}{% set d = env.get(e) %}{% set ids = {'app': app.name, 'env': e, 'tab': tab} %}
+<section class="card envcard" aria-label="{{ e|upper }}"><div class="row between"><h2>{{ e|upper }}</h2>{% if d %}{{ chip('instance', d.state) }}{% endif %}</div>
+{% if d %}<div><p class="version">{{ d.ref[:12] if d.ref == d.sha else d.ref }}</p><p class="small dim">zuletzt geändert {{ when(d.updated) }}</p></div>{{ address(app.urls[e]) }}
+<div class="actions"><div class="row"><a class="btn" href="{{ base }}/logs/{{ e }}">Logs</a>{% if d.state != 'running' %}{{ button(csrf, 'start', 'Start', ids) }}{% endif %}{{ button(csrf, 'restart', 'Neustart', ids) }}{{ button(csrf, 'backup', 'Backup', ids) }}</div>
+<details><summary class="more">Rollback und Stop</summary><div class="care">
+<div>{% if d.previous %}<p>Schaltet {{ e|upper }} auf die vorige Version zurück. Daten bleiben, wie sie sind.</p>{{ button(csrf, 'rollback', 'Rollback auf ' ~ d.previous, ids, 'danger') }}{% else %}<p>Rollback ist nicht möglich: Auf {{ e|upper }} lief noch keine andere Version.</p>{% endif %}</div>
+<div><p>{{ e|upper }} ist nach dem Stop nicht mehr erreichbar, bis du es wieder startest.</p><div class="row">{{ button(csrf, 'stop', 'Stop', ids, 'danger') }}{% if d.state == 'running' %}{{ button(csrf, 'start', 'Start', ids) }}{% endif %}</div></div></div></details></div>
+{% else %}<p class="dim">{{ 'Noch nichts in PROD. Hierher kommt ein Release nach bestandenem Test.' if e == 'prod' else 'Noch nichts auf DEV. Jedes neue Release startet hier.' }}</p>{% endif %}</section>{% endfor %}</div>
+{% if releases %}<div class="row between"><h2>Letztes Release</h2><a class="small" href="{{ base }}?tab=releases">Alle Releases</a></div>{{ release_card(releases[0], csrf, app.name, tab, prod_busy) }}
+<div class="row between"><h2>Offene Befunde</h2>{% if todo|length > 3 %}<a class="small" href="{{ base }}?tab=findings">Alle {{ todo|length }} Befunde</a>{% endif %}</div>
+{% if todo %}<div class="list">{% for f in todo[:3] %}{{ finding(f, csrf, app.name, tab) }}{% endfor %}</div>{% else %}<div class="empty"><strong>Keine offenen Befunde</strong>Weder Test noch Überwachung melden Fehler.</div>{% endif %}{% endif %}
+</div>
+
+{% elif tab == 'releases' %}<div class="stack">
+<section class="card"><h2>Neues Release</h2>{{ release_form(csrf, app.name, tab) }}</section>
+{% for r in releases %}{{ release_card(r, csrf, app.name, tab, prod_busy) }}{% else %}<div class="empty"><strong>Noch kein Release</strong>Gib oben einen Tag, Branch oder Commit an.{% if app.auto_release %} Neue Versions-Tags rollt deployz von selbst aus.{% endif %}</div>{% endfor %}</div>
+
+{% elif tab == 'findings' %}<div class="stack">
+{% for level, group in [('critical', todo|selectattr('severity','equalto','critical')|list), ('high', todo|selectattr('severity','equalto','high')|list), ('medium', todo|selectattr('severity','equalto','medium')|list), ('low', todo|selectattr('severity','equalto','low')|list)] if group %}
+<section class="stack" style="gap:.5rem"><h2>{{ severity_name(level)|capitalize }} <span class="dim">{{ group|length }}</span></h2><div class="list">{% for f in group %}{{ finding(f, csrf, app.name, tab) }}{% endfor %}</div></section>
+{% endfor %}
+{% if not todo %}<div class="empty"><strong>Keine offenen Befunde</strong>Fehler aus Tests auf DEV und aus der Überwachung von PROD erscheinen hier.</div>{% endif %}
+{% if closed %}<details><summary class="more">Behoben und ignoriert ({{ closed|length }})</summary><div class="list">{% for f in closed %}{{ finding(f, csrf, app.name, tab) }}{% endfor %}</div></details>{% endif %}</div>
+
+{% elif tab == 'jobs' %}
+{% if jobs %}<ul class="list jobs">{% for j in jobs %}<li class="item"><span>{{ chip('job', j.status) }}</span><span class="what"><a href="/ui/jobs/{{ j.id }}">{{ job_name(j.kind, j.env) }}</a> <span class="small dim">#{{ j.id }}</span></span><span class="mono wrap">{{ j.ref or '' }}</span><span class="small dim">{{ when(j.created) }}</span><span class="small dim">{{ j|took }}</span>
+{% if j.error %}<span class="err small bad wrap">{{ j.error[:200] }}</span>{% endif %}</li>{% endfor %}</ul>
+{% else %}<div class="empty"><strong>Noch keine Jobs</strong>Builds, Tests, Promotions und Rollbacks stehen hier mit ihrem Protokoll.</div>{% endif %}
+
+{% elif tab == 'secrets' %}<div class="stack">
+<div class="two">{% for e in envs %}<section class="card"><h2>{{ e|upper }}</h2>{% for s in app.secrets if s.env == e %}<div class="secret"><code>{{ s.name }}</code><details><summary class="more">Anzeigen</summary><code class="reveal">{{ values[e][s.name] }}</code><p class="small dim">Anklicken markiert den ganzen Wert zum Kopieren.</p></details></div>{% else %}<p class="dim">Keine Secrets. Die App kann sie in deployz.yaml unter <code>secrets</code> deklarieren.</p>{% endfor %}</section>{% endfor %}</div>
+<section class="card"><h2>Secret setzen</h2><p class="hint">Ein vorhandener Name wird überschrieben. Gespeicherte Werte zeigt deployz nicht mehr an. Der neue Wert gilt nach einem Neustart der Instanz.</p>
+<form class="form" method="post" action="/ui/action">{{ hidden(csrf, 'secret', {'app': app.name, 'tab': tab}) }}
+<label class="narrow">Umgebung<select name="env"><option value="dev">DEV</option><option value="prod">PROD</option></select></label>
+<label>Name<input class="mono" name="name" required placeholder="API_KEY" autocomplete="off" autocapitalize="none" spellcheck="false"></label><label>Wert<input type="password" name="value" autocomplete="new-password"></label><button class="primary">Speichern</button></form></section></div>
+
+{% else %}<div class="stack">
+<section class="card"><h2>Ablauf</h2><form class="stack" method="post" action="/ui/action">{{ hidden(csrf, 'settings', {'app': app.name, 'tab': tab}) }}
+<label class="check"><input type="checkbox" name="auto_release" value="1" {{ 'checked' if app.auto_release }}><span>Neue Tags automatisch ausrollen<br><span class="hint">v1.2.0-rc.1 geht nur auf DEV; v1.2.0 auf dem PROD-Branch ist ein Kandidat für PROD.</span></span></label>
+<label class="check"><input type="checkbox" name="daily_check" value="1" {{ 'checked' if app.daily_check }}><span>Täglicher Rundgang in PROD<br><span class="hint">Der Agent sieht sich PROD einmal am Tag an, nur lesend.</span></span></label>
+<div class="form"><label class="wide">Promotion nach PROD<select name="promotion"><option value="auto" {{ 'selected' if app.promotion == 'auto' }}>automatisch nach bestandenem Test</option><option value="approval" {{ 'selected' if app.promotion == 'approval' }}>erst nach Freigabe</option></select></label><button class="primary">Speichern</button></div></form></section>
+<section class="card"><h2>Repository</h2><dl class="facts"><dt>URL</dt><dd>{{ app.repo_url }}</dd><dt>Ordner</dt><dd><code>{{ app.path }}</code></dd></dl></section>
+<section class="card danger-zone"><h2 class="bad">App löschen</h2><p class="hint">Entfernt DEV und PROD, alle Daten und den Verlauf. Das lässt sich nicht rückgängig machen.</p>
+<form class="form" method="post" action="/ui/action">{{ hidden(csrf, 'remove', {'app': app.name, 'tab': tab}) }}
+<label>Zur Bestätigung „{{ app.name }}“ eingeben<input name="confirm" required autocomplete="off" autocapitalize="none"></label><button class="danger">App löschen</button></form></section></div>
+{% endif %}
+{% endblock %}

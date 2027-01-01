@@ -1,0 +1,50 @@
+# Pull requests are tested merged with main. Platform tests run against Forgejo itself.
+# Not covered, because they need a Claude login: acceptance_test.sh and acceptance_mcp.sh.
+name: test
+on:
+  push: {branches: [main]}
+  pull_request:
+permissions: {contents: read}
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+env:
+  FORGEJO_IMAGE: codeberg.org/forgejo/forgejo:15
+  DEPLOYZ_FORGEJO_IMAGE: codeberg.org/forgejo/forgejo:15
+defaults:
+  run: {shell: bash}   # with pipefail
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
+      - run: pip install -q . pytest
+      - run: python -m pytest -q -p no:warnings 2>&1 | tee /tmp/out.log
+      - if: failure()
+        run: bash .github/annotate.sh /tmp/out.log
+
+  acceptance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        script:
+          - acceptance
+          - acceptance_agent
+          - acceptance_checks
+          - acceptance_forgejo
+          - acceptance_runner
+          - acceptance_secrets
+          - acceptance_status
+          - acceptance_watch
+          - acceptance_web
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash tests/${{ matrix.script }}.sh 2>&1 | tee /tmp/out.log
+      - if: failure()
+        run: bash .github/annotate.sh /tmp/out.log

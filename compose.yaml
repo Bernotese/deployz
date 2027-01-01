@@ -1,0 +1,70 @@
+services:
+  core:
+    build: .
+    image: deployz-core
+    container_name: deployz-core
+    restart: unless-stopped
+    # Plain HTTP: local only. From the LAN use https://deployz.<domain> (or set DEPLOYZ_BIND in .env).
+    ports: ["${DEPLOYZ_BIND:-127.0.0.1}:${DEPLOYZ_PORT:-8080}:8080"]
+    environment:
+      DEPLOYZ_TRAEFIK_DIR: /traefik
+      DEPLOYZ_BIND: ${DEPLOYZ_BIND:-127.0.0.1}   # also for the fixed app ports without a domain
+      DEPLOYZ_RUNNER_URL: http://runner:8090
+      # core starts Forgejo itself as a separate project (deployz-git), see docs/FORGEJO.md.
+      DEPLOYZ_FORGEJO_IMAGE: ${DEPLOYZ_FORGEJO_IMAGE:-}
+      DEPLOYZ_GIT_PROJECT: ${DEPLOYZ_GIT_PROJECT:-}
+      # Optional, defaults in deployz/config.py, documented in .env.example.
+      DEPLOYZ_DASHBOARD_HOST: ${DEPLOYZ_DASHBOARD_HOST:-}
+      DEPLOYZ_GIT_HOST: ${DEPLOYZ_GIT_HOST:-}
+      DEPLOYZ_PROD_BRANCH: ${DEPLOYZ_PROD_BRANCH:-}
+      DEPLOYZ_APP_PORTS: ${DEPLOYZ_APP_PORTS:-}
+      DEPLOYZ_DNS_DELAY: ${DEPLOYZ_DNS_DELAY:-}
+    volumes:
+      - data:/var/lib/deployz
+      - traefik:/traefik
+      - /var/run/docker.sock:/var/run/docker.sock   # effectively root on the VM, see docs/ARCHITECTURE.md
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8080/health')"]
+      interval: 3s
+      retries: 20
+    networks: [default, runner]
+
+  runner:
+    build: {context: ., dockerfile: runner.Dockerfile}
+    image: deployz-runner
+    container_name: deployz-runner
+    restart: unless-stopped
+    # No way out except through the egress proxy in core. No Docker socket, no secrets.
+    networks: [runner]
+    environment:
+      HTTPS_PROXY: http://core:3128
+      HTTP_PROXY: http://core:3128
+      NO_PROXY: localhost,127.0.0.1
+    env_file: [{path: runner.env, required: false}]   # optional: ANTHROPIC_API_KEY=...
+    volumes:
+      - claude:/home/node/.claude
+
+  traefik:
+    image: traefik:v3.5
+    container_name: deployz-traefik
+    restart: unless-stopped
+    command: ["--configFile=/traefik/traefik.yml"]
+    ports:
+      - "0.0.0.0:${DEPLOYZ_HTTP_PORT:-80}:80"       # IPv4 only, otherwise the LAN restriction would not apply
+      - "0.0.0.0:${DEPLOYZ_HTTPS_PORT:-443}:443"
+    environment:
+      CF_DNS_API_TOKEN_FILE: /traefik/cf_token
+    volumes:
+      - traefik:/traefik
+    depends_on:
+      core: {condition: service_healthy}
+
+networks:
+  default: {}
+  runner:
+    internal: true
+
+volumes:
+  data:
+  traefik:
+  claude:

@@ -1,0 +1,4 @@
+services:
+  core:
+    environment:
+      DEPLOYZ_RUNNER_URL: ""   # no agent test: the runner is not signed in here
